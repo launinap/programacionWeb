@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BBR Playground</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;600&display=swap');
+
+body{
+    font-family: 'Quicksand', sans-serif;
+    margin:0;
+    background: linear-gradient(135deg,#ffe4ec,#ffd6e7);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+}
+
+header{
+    width:100%;
+    background:#ff8fb1;
+    color:white;
+    padding:15px;
+    text-align:center;
+    font-size:22px;
+    font-weight:600;
+}
+
+main{
+    display:flex;
+    flex-wrap:wrap;
+    width:90%;
+    margin-top:20px;
+    gap:20px;
+}
+
+#panel{
+    background:white;
+    border-radius:12px;
+    padding:15px;
+    width:250px;
+    box-shadow:0 4px 10px rgba(0,0,0,0.1);
+}
+
+
+#graph{
+    flex:1;
+    background:white;
+    border-radius:12px;
+    padding:10px;
+    display:flex;
+    align-items:flex-end;
+    height:300px;
+    overflow:hidden;
+    box-shadow:0 4px 10px rgba(0,0,0,0.1);
+}
+
+.col{
+    width:5px;
+    margin-right:2px;
+    background:#ff4d8d;
+}
+
+
+.controls{
+    margin-top:15px;
+}
+
+button{
+    padding:8px 12px;
+    border:none;
+    border-radius:6px;
+    background:#ff8fb1;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#ff6f9a;
+}
+</style>
+</head>
+
+<body>
+
+<header>Simulador TCP BBR</header>
+
+<main>
+
+<div id="panel">
+    <div id="data"></div>
+
+    <div class="controls">
+        <button onclick="startSim()">Iniciar</button>
+        <button onclick="resetSim()">Reiniciar</button>
+    </div>
+</div>
+
+<div id="graph"></div>
+
+</main>
+
+<script>
+let bw, rtt, cwnd, pacing;
+let phase, tick;
+let values = [];
+
+function resetSim(){
+    bw = 1;
+    rtt = 100;
+    cwnd = 1;
+    pacing = 1;
+    phase = "STARTUP";
+    tick = 0;
+    values = [];
+    document.getElementById("graph").innerHTML="";
+    renderInfo();
+}
+
+function startSim(){
+    resetSim();
+
+    let timer = setInterval(()=>{
+        tick++;
+
+        evolve();
+        renderBars();
+        renderInfo();
+
+        if(tick > 80) clearInterval(timer);
+
+    },300);
+}
+
+function evolve(){
+
+    if(phase === "STARTUP"){
+        bw *= 1.6;
+        cwnd = (bw * rtt)/110;
+        pacing = bw * 1.2;
+
+        if(bw > 25) phase = "DRAIN";
+    }
+
+    else if(phase === "DRAIN"){
+        cwnd *= 0.65;
+        pacing *= 0.75;
+
+        if(cwnd <= bw) phase = "PROBE_BW";
+    }
+
+    else if(phase === "PROBE_BW"){
+        bw += (Math.random()*3 -1.5);
+        if(bw < 1) bw = 1;
+
+        cwnd = (bw * rtt)/100;
+        pacing = bw;
+
+        if(tick % 10 === 0) phase = "PROBE_RTT";
+    }
+
+    else if(phase === "PROBE_RTT"){
+        cwnd = 1;
+        pacing = 0.5;
+
+        if(tick % 4 === 0) phase = "PROBE_BW";
+    }
+
+    values.push(cwnd);
+}
+
+function renderBars(){
+    const g = document.getElementById("graph");
+
+    let bar = document.createElement("div");
+    bar.className = "col";
+    bar.style.height = (cwnd * 4) + "px";
+
+    g.appendChild(bar);
+
+    if(g.children.length > 100){
+        g.removeChild(g.firstChild);
+    }
+}
+
+function renderInfo(){
+    document.getElementById("data").innerHTML = `
+    <strong>Tiempo:</strong> ${tick}<br>
+    <strong>Estado:</strong> ${phase}<br>
+    <strong>Bandwidth:</strong> ${bw.toFixed(2)}<br>
+    <strong>Ventana:</strong> ${cwnd.toFixed(2)}<br>
+    <strong>RTT:</strong> ${rtt} ms<br>
+    <strong>Pacing:</strong> ${pacing.toFixed(2)}
+    `;
+}
+</script>
+
+</body>
+</html>
